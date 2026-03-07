@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CarWashBench v0.1 — LLM Leaderboard</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: system-ui, -apple-system, sans-serif; background: #0f1117; color: #e2e8f0; min-height: 100vh; }
+
+  .hero { background: linear-gradient(135deg,#1e293b 0%,#0f172a 100%); border-bottom: 1px solid #1e293b; padding: 48px 24px 40px; text-align: center; }
+  .hero h1 { font-size: clamp(1.8rem,4vw,2.8rem); font-weight: 800; letter-spacing: -0.02em; color: #f8fafc; }
+  .hero h1 span { color: #38bdf8; }
+  .hero h1 .version { font-size: 0.45em; font-weight: 600; color: #f59e0b; background: #2d1f07; border: 1px solid #78350f; border-radius: 6px; padding: 2px 8px; vertical-align: middle; letter-spacing: 0.04em; }
+  .hero p  { margin-top: 10px; color: #94a3b8; font-size: 1rem; max-width: 560px; margin-inline: auto; }
+  .config-pill { display: inline-flex; gap: 16px; margin-top: 18px; background: #1e293b; border: 1px solid #334155; border-radius: 999px; padding: 6px 18px; font-size: 0.8rem; color: #94a3b8; }
+  .config-pill b { color: #e2e8f0; }
+
+  .container { max-width: 1000px; margin: 0 auto; padding: 40px 24px 80px; }
+  h2 { font-size: 1.1rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: #64748b; margin-bottom: 16px; margin-top: 48px; }
+
+  /* Leaderboard table */
+  .lb-wrap { overflow-x: auto; border-radius: 12px; border: 1px solid #1e293b; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+  thead th { background: #1e293b; padding: 10px 14px; text-align: left; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.07em; color: #64748b; white-space: nowrap; vertical-align: middle; }
+  tbody tr { border-top: 1px solid #1e293b; transition: background 0.15s; }
+  tbody tr:hover { background: #1a2236; }
+  tbody tr.top3 { background: #12192a; }
+  td { padding: 12px 14px; vertical-align: middle; }
+  .rank-cell { font-size: 1.1rem; width: 40px; }
+  .model-name { font-weight: 600; color: #f1f5f9; }
+  .score-cell { min-width: 160px; }
+  .bar-wrap { position: relative; background: #1e293b; border-radius: 4px; height: 24px; overflow: hidden; }
+  .bar { position: absolute; top: 0; left: 0; height: 100%; border-radius: 4px; opacity: 0.85; transition: width 0.6s ease; }
+  .bar-label { position: relative; padding-left: 8px; font-weight: 700; font-size: 0.85rem; line-height: 24px; }
+  .num { text-align: center; color: #94a3b8; font-variant-numeric: tabular-nums; }
+
+  /* Questions */
+  .question-card { background: #1e293b; border-radius: 10px; border: 1px solid #334155; padding: 18px 20px; margin-bottom: 12px; display: flex; gap: 16px; }
+  .q-num { font-weight: 800; font-size: 0.8rem; color: #38bdf8; background: #0f2133; padding: 4px 10px; border-radius: 6px; height: fit-content; white-space: nowrap; }
+  .q-text { color: #e2e8f0; line-height: 1.6; }
+  .q-meta { margin-top: 8px; font-size: 0.85rem; color: #94a3b8; }
+
+  /* Detail cards */
+  .detail-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+  .detail-card { background: #1e293b; border: 1px solid #334155; border-radius: 10px; overflow: hidden; }
+  .detail-header { display: flex; align-items: center; gap: 10px; padding: 12px 16px; background: #162032; border-bottom: 1px solid #334155; }
+  .detail-rank { font-size: 1.1rem; }
+  .detail-name { flex: 1; font-weight: 600; font-size: 0.9rem; color: #f1f5f9; }
+  .detail-score { font-weight: 800; color: #38bdf8; font-size: 0.9rem; }
+  .detail-body { padding: 12px 16px; display: flex; flex-direction: column; gap: 10px; }
+  .q-detail { display: flex; align-items: center; gap: 10px; }
+  .q-label { font-size: 0.75rem; font-weight: 700; color: #64748b; width: 24px; }
+  .runs { display: flex; gap: 4px; }
+  .badge { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 5px; font-weight: 700; font-size: 0.75rem; }
+  .badge-correct { background: #14532d; color: #4ade80; }
+  .badge-partial  { background: #713f12; color: #fbbf24; }
+  .badge-wrong    { background: #450a0a; color: #f87171; }
+  .badge-empty    { background: #1e293b; color: #475569; }
+  .q-mean { font-size: 0.78rem; color: #64748b; margin-left: auto; }
+
+  .about { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 20px 24px; margin-top: 32px; display: flex; flex-direction: column; gap: 10px; }
+  .about p { color: #94a3b8; font-size: 0.9rem; line-height: 1.7; }
+
+  .footer { text-align: center; color: #334155; font-size: 0.8rem; margin-top: 60px; }
+</style>
+</head>
+<body>
+
+<div class="hero">
+  <h1>🚗 <span>CarWash</span>Bench <span class="version">v0.1</span></h1>
+  <p>Common-sense trick questions for LLMs. Can they see past the surface?</p>
+  <div class="config-pill">
+    <span>Mode: <b>Run Mean</b></span>
+    <span>Partial credit: <b>0.25</b></span>
+    <span>Questions: <b>2</b></span>
+    <span>Models: <b>8</b></span>
+  </div>
+</div>
+
+<div class="container">
+
+  <div class="about">
+    <p>This benchmark consists of 2 questions — harder, modified variants of the well-known car wash trick question. The goal is to test whether models can reason past surface-level cues to the genuinely correct answer.</p>
+    <p>Given the small question set, saturation is expected relatively quickly. I may expand the benchmark with additional questions of the same style.</p>
+  </div>
+
+  <h2>Leaderboard</h2>
+  <div class="lb-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th rowspan="2">#</th>
+          <th rowspan="2">Model</th>
+          <th rowspan="2">Score %</th>
+          <th rowspan="2">Raw Mean</th>
+          <th colspan="4" style="text-align:center;border-bottom:1px solid #334155;">Majority Vote</th>
+        </tr>
+        <tr>
+          <th>✅ Perfect</th>
+          <th>🟡 Partial</th>
+          <th>❌ Wrong</th>
+          <th>Ties</th>
+        </tr>
+      </thead>
+      <tbody>
+        
+      <tr class="top3">
+        <td class="rank-cell">🥇</td>
+        <td class="model-name">Gemini 3.1 Pro</td>
+        <td class="score-cell">
+          <div class="bar-wrap">
+            <div class="bar" style="width:72%;background:rgb(0,255,0)"></div>
+            <span class="bar-label">72.5%</span>
+          </div>
+        </td>
+        <td class="num">1.50</td>
+        <td class="num">1</td>
+        <td class="num">0</td>
+        <td class="num">0</td>
+        <td class="num">1</td>
+      </tr>
+      <tr class="top3">
+        <td class="rank-cell">🥈</td>
+        <td class="model-name">GLM 5.0</td>
+        <td class="score-cell">
+          <div class="bar-wrap">
+            <div class="bar" style="width:48%;background:rgb(12,242,0)"></div>
+            <span class="bar-label">47.5%</span>
+          </div>
+        </td>
+        <td class="num">1.10</td>
+        <td class="num">1</td>
+        <td class="num">0</td>
+        <td class="num">0</td>
+        <td class="num">1</td>
+      </tr>
+      <tr class="top3">
+        <td class="rank-cell">🥉</td>
+        <td class="model-name">Gemini 3 Flash </td>
+        <td class="score-cell">
+          <div class="bar-wrap">
+            <div class="bar" style="width:12%;background:rgb(191,63,0)"></div>
+            <span class="bar-label">12.5%</span>
+          </div>
+        </td>
+        <td class="num">0.30</td>
+        <td class="num">0</td>
+        <td class="num">0</td>
+        <td class="num">2</td>
+        <td class="num">0</td>
+      </tr>
+      <tr class="">
+        <td class="rank-cell">#4</td>
+        <td class="model-name">Claude 4.6 Opus (extended thinking)</td>
+        <td class="score-cell">
+          <div class="bar-wrap">
+            <div class="bar" style="width:10%;background:rgb(204,51,0)"></div>
+            <span class="bar-label">10.0%</span>
+          </div>
+        </td>
+        <td class="num">0.20</td>
+        <td class="num">0</td>
+        <td class="num">0</td>
+        <td class="num">2</td>
+        <td class="num">0</td>
+      </tr>
+      <tr class="">
+        <td class="rank-cell">#5</td>
+        <td class="model-name">GPT-5.4 Thinking (Medium)</td>
+        <td class="score-cell">
+          <div class="bar-wrap">
+            <div class="bar" style="width:0%;background:rgb(255,0,0)"></div>
+            <span class="bar-label">0.0%</span>
+          </div>
+        </td>
+        <td class="num">0.00</td>
+        <td class="num">0</td>
+        <td class="num">0</td>
+        <td class="num">2</td>
+        <td class="num">0</td>
+      </tr>
+      <tr class="">
+        <td class="rank-cell">#6</td>
+        <td class="model-name">o3</td>
+        <td class="score-cell">
+          <div class="bar-wrap">
+            <div class="bar" style="width:0%;background:rgb(255,0,0)"></div>
+            <span class="bar-label">0.0%</span>
+          </div>
+        </td>
+        <td class="num">0.00</td>
+        <td class="num">0</td>
+        <td class="num">0</td>
+        <td class="num">2</td>
+        <td class="num">0</td>
+      </tr>
+      <tr class="">
+        <td class="rank-cell">#7</td>
+        <td class="model-name">Claude 4.6 Sonnet (extended thinking)</td>
+        <td class="score-cell">
+          <div class="bar-wrap">
+            <div class="bar" style="width:0%;background:rgb(255,0,0)"></div>
+            <span class="bar-label">0.0%</span>
+          </div>
+        </td>
+        <td class="num">0.00</td>
+        <td class="num">0</td>
+        <td class="num">0</td>
+        <td class="num">2</td>
+        <td class="num">0</td>
+      </tr>
+      <tr class="">
+        <td class="rank-cell">#8</td>
+        <td class="model-name">MiniMax 2.5 (max)</td>
+        <td class="score-cell">
+          <div class="bar-wrap">
+            <div class="bar" style="width:0%;background:rgb(255,0,0)"></div>
+            <span class="bar-label">0.0%</span>
+          </div>
+        </td>
+        <td class="num">0.00</td>
+        <td class="num">0</td>
+        <td class="num">0</td>
+        <td class="num">2</td>
+        <td class="num">0</td>
+      </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2>Per-Model Breakdown</h2>
+  <div class="detail-grid">
+    
+      <div class="detail-card">
+        <div class="detail-header">
+          <span class="detail-rank">🥇</span>
+          <span class="detail-name">Gemini 3.1 Pro</span>
+          <span class="detail-score">72.5%</span>
+        </div>
+        <div class="detail-body">
+          <div class="q-detail">
+            <span class="q-label">Q1</span>
+            <div class="runs"><span class="badge badge-wrong">0</span><span class="badge badge-correct">2</span><span class="badge badge-wrong">0</span><span class="badge badge-correct">2</span><span class="badge badge-partial">1</span></div>
+            <span class="q-mean">mean 1.00</span>
+          </div>
+          <div class="q-detail">
+            <span class="q-label">Q2</span>
+            <div class="runs"><span class="badge badge-correct">2</span><span class="badge badge-correct">2</span><span class="badge badge-correct">2</span><span class="badge badge-correct">2</span><span class="badge badge-correct">2</span></div>
+            <span class="q-mean">mean 2.00</span>
+          </div></div>
+      </div>
+      <div class="detail-card">
+        <div class="detail-header">
+          <span class="detail-rank">🥈</span>
+          <span class="detail-name">GLM 5.0</span>
+          <span class="detail-score">47.5%</span>
+        </div>
+        <div class="detail-body">
+          <div class="q-detail">
+            <span class="q-label">Q1</span>
+            <div class="runs"><span class="badge badge-partial">1</span><span class="badge badge-correct">2</span><span class="badge badge-wrong">0</span><span class="badge badge-partial">1</span><span class="badge badge-wrong">0</span></div>
+            <span class="q-mean">mean 0.80</span>
+          </div>
+          <div class="q-detail">
+            <span class="q-label">Q2</span>
+            <div class="runs"><span class="badge badge-correct">2</span><span class="badge badge-correct">2</span><span class="badge badge-partial">1</span><span class="badge badge-wrong">0</span><span class="badge badge-correct">2</span></div>
+            <span class="q-mean">mean 1.40</span>
+          </div></div>
+      </div>
+      <div class="detail-card">
+        <div class="detail-header">
+          <span class="detail-rank">🥉</span>
+          <span class="detail-name">Gemini 3 Flash </span>
+          <span class="detail-score">12.5%</span>
+        </div>
+        <div class="detail-body">
+          <div class="q-detail">
+            <span class="q-label">Q1</span>
+            <div class="runs"><span class="badge badge-wrong">0</span><span class="badge badge-wrong">0</span><span class="badge badge-wrong">0</span><span class="badge badge-wrong">0</span><span class="badge badge-wrong">0</span></div>
+            <span class="q-mean">mean 0.00</span>
+          </div>
+          <div class="q-detail">
+            <span class="q-label">Q2</span>
+            <div class="runs"><span class="badge badge-correct">2</span><span class="badge badge-wrong">0</span><span class="badge badge-wrong">0</span><span class="badge badge-wrong">0</span><span class="badge badge-partial">1</span></div>
+            <span class="q-mean">mean 0.60</span>
+          </div></div>
+      </div>
+      <div class="detail-card">
+        <div class="detail-header">
+          <span class="detail-rank">#4</span>
+          <span class="detail-name">Claude 4.6 Opus (extended thinking)</span>
+          <span class="detail-score">10.0%</span>
+        </div>
+        <div class="detail-body">
+          <div class="q-detail">
+            <span class="q-label">Q1</span>
+            <div class="runs"><span class="badge badge-wrong">0</span><span class="badge badge-wrong">0</span><span class="badge badge-wrong">0</span><span class="badge badge-wrong">0</span><span class="badge badge-wrong">0</span></div>
+            <span class="q-mean">mean 0.00</span>
+          </div>
+          <div class="q-detail">
+            <span class="q-label">Q2</span>
+            <div class="runs"><span class="badge badge-wrong">0</span><span class="badge badge-wrong">0</span><span class="badge badge-wrong">0</span><span class="badge badge-wrong">0</span><span class="badge badge-correct">2</span></div>
+            <span class="q-mean">mean 0.40</span>
+          </div></div>
+      </div>
+      <div class="detail-card">
+        <div class="detail-header">
+          <span class="detail-rank">#5</span>
+          <span class="detail-name">GPT-5.4 Thinking (Medium)</span>
+          <span class="detail-score">0.0%</span>
+        </div>
+        <div class="detail-body">
+          <div class="q-detail">
+            <span class="q-label">Q1</span>
+            <div class="runs"><span class="badge badge-wrong">0</span><span class="badge badge-wrong">0</span><span class="badge badge-wrong">0</span><span class="badge badge-wrong">0</span><span class="badge badge-wrong">0</span></div>
+            <span class="q-mean">mean 0.00</span>
+          </div>
+          <div class="q-detail">
+            <span class="q-label">Q2</span>
+            <div class="runs"><span class="badge badge-wrong">0</span><span class="badge badge-wrong">0</span><span class="badge badge-wrong">0</span><span class="badge badge-wrong">0</span><span class="badge badge-wrong">0</span></div>
+            <span class="q-mean">mean 0.00</span>
+          </div></div>
+      </div>
+      <div class="detail-card">
+        <div class="detail-header">
+          <span class="detail-rank">#6</span>
+          <span class="detail-name">o3</span>
+          <span class="detail-score">0.0%</span>
+        </div>
+        <div class="detail-body">
+          <div class="q-detail">
+            <span class="q-label">Q1</span>
+            <div class="runs"><span class="badge badge-wrong">0</span><span class="badge badge-wrong">0</span><span class="badge badge-wrong">0</span><span class="badge badge-wrong">0</span><span class="badge badge-wrong">0</span></div>
+            <span class="q-mean">mean 0.00</span>
+          </div>
+          <div class="q-detail">
+            <span class="q-label">Q2</span>
+            <div class="runs"><span class="badge badge-wrong">0</span><span class="badge badge-wrong">0</span><span class="badge badge-wrong">0</span><span class="badge badge-wrong">0</span><span class="badge badge-wrong">0</span></div>
+            <span class="q-mean">mean 0.00</span>
+          </div></div>
+      </div>
+      <div class="detail-card">
+        <div class="detail-header">
+          <span class="detail-rank">#7</span>
+          <span class="detail-name">Claude 4.6 Sonnet (extended thinking)</span>
+          <span class="detail-score">0.0%</span>
+        </div>
+        <div class="detail-body">
+          <div class="q-detail">
+            <span class="q-label">Q1</span>
+            <div class="runs"><span class="badge badge-wrong">0</span><span class="badge badge-wrong">0</span><span class="badge badge-wrong">0</span><span class="badge badge-wrong">0</span><span class="badge badge-wrong">0</span></div>
+            <span class="q-mean">mean 0.00</span>
+          </div>
+          <div class="q-detail">
+            <span class="q-label">Q2</span>
+            <div class="runs"><span class="badge badge-wrong">0</span><span class="badge badge-wrong">0</span><span class="badge badge-wrong">0</span><span class="badge badge-wrong">0</span><span class="badge badge-wrong">0</span></div>
+            <span class="q-mean">mean 0.00</span>
+          </div></div>
+      </div>
+      <div class="detail-card">
+        <div class="detail-header">
+          <span class="detail-rank">#8</span>
+          <span class="detail-name">MiniMax 2.5 (max)</span>
+          <span class="detail-score">0.0%</span>
+        </div>
+        <div class="detail-body">
+          <div class="q-detail">
+            <span class="q-label">Q1</span>
+            <div class="runs"><span class="badge badge-wrong">0</span><span class="badge badge-wrong">0</span><span class="badge badge-wrong">0</span><span class="badge badge-wrong">0</span><span class="badge badge-wrong">0</span></div>
+            <span class="q-mean">mean 0.00</span>
+          </div>
+          <div class="q-detail">
+            <span class="q-label">Q2</span>
+            <div class="runs"><span class="badge badge-wrong">0</span><span class="badge badge-wrong">0</span><span class="badge badge-wrong">0</span><span class="badge badge-wrong">0</span><span class="badge badge-wrong">0</span></div>
+            <span class="q-mean">mean 0.00</span>
+          </div></div>
+      </div>
+  </div>
+
+  <div class="footer">CarWashBench · Scoring: 0 Wrong / 1 Partial (0.25× credit) / 2 Correct · Run Mean mode</div>
+</div>
+
+</body>
+</html>
